@@ -1,0 +1,7 @@
+node_modules/
+apps/**/*.apk
+apps/**/*.zip
+apps/**/*.app
+allure-results/
+allure-report/
+logs/

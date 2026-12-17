@@ -1,0 +1,103 @@
+name: Mobile tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the UiAutomator2 driver
+        run: npx appium driver install uiautomator2
+
+      - name: Download the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p apps/android
+          gh release download v1.3.0 --repo saucelabs/my-demo-app-rn \
+            --pattern '*.apk' --output apps/android/my-demo-app.apk
+
+      - name: Enable hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run tests on an Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: npm run test:android
+
+      - name: Upload the Allure results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-android
+          path: allure-results
+
+  ios:
+    # Intel Mac: the app's 2022 simulator build may not include Apple Silicon support
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the XCUITest driver
+        run: npx appium driver install xcuitest
+
+      - name: Download the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p apps/ios
+          gh release download v1.3.0 --repo saucelabs/my-demo-app-rn \
+            --pattern '*Simulator*.zip' --output apps/ios/my-demo-app.zip
+
+      - name: Pick an available iPhone simulator
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+( Pro)?')
+          echo "Using $DEVICE"
+          echo "IOS_DEVICE_NAME=$DEVICE" >> "$GITHUB_ENV"
+
+      - name: Run iOS tests
+        run: npm run test:ios
+
+      - name: Upload the Allure results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-ios
+          path: allure-results
