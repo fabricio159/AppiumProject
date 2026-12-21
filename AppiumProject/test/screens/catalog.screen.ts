@@ -1,15 +1,41 @@
-import { $$ } from '@wdio/globals';
+import { $, $$ } from '@wdio/globals';
 import BaseScreen from './base.screen.js';
+import { parsePrice } from '../helpers/parsers.js';
+
+
+type SortColumn = 'name' | 'price';
+type SortDirection = 'Asc' | 'Desc';
 
 class CatalogScreen extends BaseScreen {
   constructor() {
     super('products screen');
   }
 
+  private locators = {
+    itemName: '~store item text',
+    itemPrice: '~store item price',
+  }
+
   /** Products are sorted by name: 0 = Backpack ($29.99), 1 = Bike Light ($9.99) */
   async openProduct(index = 0) {
     await this.waitForIsShown();
     await $$('~store item')[index].click();
+  }
+
+  async sortBy(column: SortColumn, direction: SortDirection = 'Asc') {
+    await this.waitForIsShown();
+    await $('~sort button').click();
+    const option = `${column}${direction}`;
+    await $(`~${option}`).click();
+  }
+
+  async getNames() {
+    return await this.getTextListByLocator(this.locators.itemPrice);
+  }
+
+  async getPrices() {
+    const raw =await this.getTextListByLocator(this.locators.itemPrice);
+    return raw.map(parsePrice);
   }
 }
 
