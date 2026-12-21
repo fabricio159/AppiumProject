@@ -4,6 +4,7 @@ import catalogScreen from '../screens/catalog.screen.js';
 import productScreen from '../screens/product.screen.js';
 import cartScreen from '../screens/cart.screen.js';
 import { resetApp } from '../helpers/app.js';
+import { expectSorted } from '../helpers/assertions.js';
 
 describe('Cart', () => {
   beforeEach(async () => {
@@ -38,4 +39,8 @@ describe('Cart', () => {
 
     await expect(cartScreen.emptyCartHeader).toBeDisplayed();
   });
+  it('sorts the Products page by name and in ASC order', async () => {
+    await catalogScreen.sortBy("price", "Asc");
+    await expectSorted(await $$('~store item'), "Asc");
+  })
 });

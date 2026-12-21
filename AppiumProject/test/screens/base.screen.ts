@@ -11,4 +11,8 @@ export default class BaseScreen {
   async waitForIsShown(isShown = true) {
     await this.root.waitForDisplayed({ reverse: !isShown });
   }
+
+  async getTextListByLocator(locator: string) {
+    return $$(locator).map((current) => current.getText());
+  }
 }
