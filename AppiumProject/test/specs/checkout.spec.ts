@@ -7,7 +7,7 @@ import loginScreen from '../screens/login.screen.js';
 import checkoutScreen from '../screens/checkout.screen.js';
 import { resetApp } from '../helpers/app.js';
 import { users } from '../data/users.js';
-import { address, card } from '../data/checkout.js';
+import { address, card, missingAddressFields } from '../data/checkout.js';
 
 describe('Checkout', () => {
   beforeEach(async () => {
@@ -30,10 +30,13 @@ describe('Checkout', () => {
     await expect(checkoutScreen.completeScreen).toBeDisplayed();
   });
 
-  it('requires the shipping address fields', async () => {
-    await checkoutScreen.goToPayment(); // submit the empty form
+  for (const { missingField, expectedError } of missingAddressFields) {
+    it(`shows "${expectedError}"`, async () => {
+      await checkoutScreen.fillAddress({ ...address, [missingField]: '' });
+      await checkoutScreen.goToPayment();
 
-    await expect(checkoutScreen.message('Please provide your country.')).toBeDisplayed();
-    await expect(checkoutScreen.addressScreen).toBeDisplayed();
-  });
+      await expect(checkoutScreen.message(expectedError)).toBeDisplayed();
+      await expect(checkoutScreen.addressScreen).toBeDisplayed();
+    });
+  }
 });
