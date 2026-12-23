@@ -21,6 +21,20 @@ export const address: Address = {
   country: 'Bolivia',
 };
 
+export type MissingAddressField = {
+  missingField: keyof Address;
+  expectedError: string;
+};
+
+/** Each case becomes one test in checkout.spec.ts */
+export const missingAddressFields: MissingAddressField[] = [
+  { missingField: 'fullName', expectedError: 'Please provide your full name.' },
+  { missingField: 'addressLine1', expectedError: 'Please provide your address.' },
+  { missingField: 'city', expectedError: 'Please provide your city.' },
+  { missingField: 'zipCode', expectedError: 'Please provide your zip code.' },
+  { missingField: 'country', expectedError: 'Please provide your country.' },
+];
+
 // Expiration three years ahead, so the test never expires.
 // Digits only: the app adds the "/" itself.
 const year = String((new Date().getFullYear() + 3) % 100).padStart(2, '0');
