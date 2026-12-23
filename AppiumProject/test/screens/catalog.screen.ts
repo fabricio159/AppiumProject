@@ -27,10 +27,11 @@ class CatalogScreen extends BaseScreen {
     await $('~sort button').click();
     const option = `${column}${direction}`;
     await $(`~${option}`).click();
+    await $$(this.locators.itemPrice)[0].waitForDisplayed();
   }
 
   async getNames() {
-    return await this.getTextListByLocator(this.locators.itemPrice);
+    return await this.getTextListByLocator(this.locators.itemName);
   }
 
   async getPrices() {

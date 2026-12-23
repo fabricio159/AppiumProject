@@ -41,6 +41,21 @@ describe('Cart', () => {
   });
   it('sorts the Products page by name and in ASC order', async () => {
     await catalogScreen.sortBy("price", "Asc");
-    await expectSorted(await $$('~store item'), "Asc");
-  })
+    await expectSorted(await catalogScreen.getPrices(), "Asc");
+  });
+  it('sort with Price Asc and check Sauce Labs Onesie 7.99 is first', async () => {
+    await catalogScreen.sortBy("price", "Asc");
+    const prices = await catalogScreen.getPrices();
+    await expect(prices[0]).toBe(7.99);
+  });
+  it('Price Desc Sauce Labs Fleece Jacket ($49.99) first', async () => {
+    await catalogScreen.sortBy("price", "Desc");
+    const prices = await catalogScreen.getPrices();
+    await expect(prices[0]).toBe(49.99);
+  });
+  it('Name Desc Test.allTheThings() T-Shirt first', async () => {
+    await catalogScreen.sortBy("name", "Desc");
+    const names = await catalogScreen.getNames();
+    await expect(names[0]).toBe('Test.allTheThings() T-Shirt');
+  });
 });
