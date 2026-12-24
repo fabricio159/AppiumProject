@@ -1,6 +1,12 @@
 export const config: WebdriverIO.Config = {
   runner: 'local',
   specs: ['../test/specs/**/*.spec.ts'], // relative to this config file
+  // Run one with --suite <name>. Paths are relative to this config file too
+  suites: {
+    login: ['../test/specs/login.spec.ts'],
+    cart: ['../test/specs/cart.spec.ts'],
+    checkout: ['../test/specs/checkout.spec.ts'],
+  },
   maxInstances: 1,
   capabilities: [],
   logLevel: 'warn',
