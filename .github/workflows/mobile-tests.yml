@@ -13,9 +13,17 @@ defaults:
     working-directory: AppiumProject
 
 jobs:
+  # One job per suite, in parallel, each on its own machine and emulator.
+  # A new spec file runs here only if it belongs to a suite in wdio.shared.conf.ts,
+  # and a new suite needs a test:android:<suite> script and an entry in this list.
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      # Let the other suites finish when one fails
+      fail-fast: false
+      matrix:
+        suite: [login, cart, checkout]
     steps:
       - uses: actions/checkout@v4
 
@@ -81,14 +89,21 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           working-directory: AppiumProject
-          script: npm run test:android
+          script: npm run test:android:${{ matrix.suite }}
 
       - name: Upload the Allure results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: allure-results-android
+          name: allure-results-android-${{ matrix.suite }}
           path: AppiumProject/allure-results
+
+      - name: Upload the Appium log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appium-log-android-${{ matrix.suite }}
+          path: AppiumProject/logs
 
   ios:
     # Intel Mac: the app's 2022 simulator build may not include Apple Silicon support
@@ -132,3 +147,10 @@ jobs:
         with:
           name: allure-results-ios
           path: AppiumProject/allure-results
+
+      - name: Upload the Appium log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appium-log-ios
+          path: AppiumProject/logs
