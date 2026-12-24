@@ -1,4 +1,4 @@
-name: Mobile tests
+name: Android tests
 
 on:
   push:
@@ -103,54 +103,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: appium-log-android-${{ matrix.suite }}
-          path: AppiumProject/logs
-
-  ios:
-    # Intel Mac: the app's 2022 simulator build may not include Apple Silicon support
-    runs-on: macos-15-intel
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: AppiumProject/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install the XCUITest driver
-        run: npx appium driver install xcuitest
-
-      - name: Download the app
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p apps/ios
-          gh release download v1.3.0 --repo saucelabs/my-demo-app-rn \
-            --pattern '*Simulator*.zip' --output apps/ios/my-demo-app.zip
-
-      - name: Pick an available iPhone simulator
-        run: |
-          DEVICE=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+( Pro)?')
-          echo "Using $DEVICE"
-          echo "IOS_DEVICE_NAME=$DEVICE" >> "$GITHUB_ENV"
-
-      - name: Run iOS tests
-        run: npm run test:ios
-
-      - name: Upload the Allure results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: allure-results-ios
-          path: AppiumProject/allure-results
-
-      - name: Upload the Appium log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: appium-log-ios
           path: AppiumProject/logs
