@@ -20,6 +20,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Started first, so the simulator boots while the next steps install everything.
+      # It uses the iOS version of the default Xcode, the same one Appium would choose
+      - name: Start an iPhone simulator
+        run: |
+          IOS_VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          DEVICE=$(xcrun simctl list devices available --json | jq -r \
+            --arg runtime "com.apple.CoreSimulator.SimRuntime.iOS-${IOS_VERSION//./-}" \
+            '[.devices[$runtime][]? | select(.name | startswith("iPhone"))][0] // empty | "\(.udid) \(.name)"')
+          if [ -z "$DEVICE" ]; then
+            echo "No available iPhone simulator with iOS $IOS_VERSION"
+            exit 1
+          fi
+          echo "Using ${DEVICE#* } with iOS $IOS_VERSION"
+          echo "IOS_UDID=${DEVICE%% *}" >> "$GITHUB_ENV"
+          xcrun simctl boot "${DEVICE%% *}"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -32,6 +48,13 @@ jobs:
       - name: Install the XCUITest driver
         run: npx appium driver install xcuitest
 
+      # WebDriverAgent already compiled by Appium, so Xcode doesn't have to build it on this slow Mac
+      - name: Download the prebuilt WebDriverAgent
+        run: |
+          npx appium driver run xcuitest download-wda -- \
+            --outdir="$RUNNER_TEMP/wda" --platform=ios --kind=sim --fallback-queue-max-len=3
+          echo "IOS_WDA_PATH=$RUNNER_TEMP/wda/WebDriverAgentRunner-Runner.app" >> "$GITHUB_ENV"
+
       - name: Download the app
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,11 +63,9 @@ jobs:
           gh release download v1.3.0 --repo saucelabs/my-demo-app-rn \
             --pattern '*Simulator*.zip' --output apps/ios/my-demo-app.zip
 
-      - name: Pick an available iPhone simulator
-        run: |
-          DEVICE=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+( Pro)?')
-          echo "Using $DEVICE"
-          echo "IOS_DEVICE_NAME=$DEVICE" >> "$GITHUB_ENV"
+      - name: Wait until the simulator is ready
+        timeout-minutes: 10
+        run: xcrun simctl bootstatus "$IOS_UDID" -b
 
       - name: Run iOS tests
         run: npm run test:ios
