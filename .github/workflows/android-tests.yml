@@ -1,4 +1,4 @@
-name: Mobile tests
+name: Android tests
 
 on:
   push:
@@ -13,9 +13,17 @@ defaults:
     working-directory: AppiumProject
 
 jobs:
+  # One job per suite, in parallel, each on its own machine and emulator.
+  # A new spec file runs here only if it belongs to a suite in wdio.shared.conf.ts,
+  # and a new suite needs a test:android:<suite> script and an entry in this list.
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      # Let the other suites finish when one fails
+      fail-fast: false
+      matrix:
+        suite: [login, cart, checkout]
     steps:
       - uses: actions/checkout@v4
 
@@ -48,63 +56,51 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Change the key if you change api-level, target, arch or emulator-options below
+      - name: Restore the emulator snapshot
+        uses: actions/cache@v6
+        id: avd-cache
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-33-google_apis-x86_64-v1
+
+      # Only when there is no cached snapshot: boots once and saves it
+      - name: Create the emulator snapshot
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Emulator snapshot created"
+
       - name: Run tests on an Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
           arch: x86_64
           target: google_apis
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           working-directory: AppiumProject
-          script: npm run test:android
+          script: npm run test:android:${{ matrix.suite }}
 
       - name: Upload the Allure results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: allure-results-android
+          name: allure-results-android-${{ matrix.suite }}
           path: AppiumProject/allure-results
 
-  ios:
-    # Intel Mac: the app's 2022 simulator build may not include Apple Silicon support
-    runs-on: macos-15-intel
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: AppiumProject/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install the XCUITest driver
-        run: npx appium driver install xcuitest
-
-      - name: Download the app
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p apps/ios
-          gh release download v1.3.0 --repo saucelabs/my-demo-app-rn \
-            --pattern '*Simulator*.zip' --output apps/ios/my-demo-app.zip
-
-      - name: Pick an available iPhone simulator
-        run: |
-          DEVICE=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [0-9]+( Pro)?')
-          echo "Using $DEVICE"
-          echo "IOS_DEVICE_NAME=$DEVICE" >> "$GITHUB_ENV"
-
-      - name: Run iOS tests
-        run: npm run test:ios
-
-      - name: Upload the Allure results
+      - name: Upload the Appium log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: allure-results-ios
-          path: AppiumProject/allure-results
+          name: appium-log-android-${{ matrix.suite }}
+          path: AppiumProject/logs

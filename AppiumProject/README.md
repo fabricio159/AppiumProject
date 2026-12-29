@@ -31,7 +31,7 @@ test/
   helpers/               # locators, app reset, keyboard and scroll helpers
   data/                  # users, address and test card
 apps/                    # app builds (downloaded, not committed)
-.github/workflows/       # Android job (Ubuntu + emulator) and iOS job (macOS + simulator)
+.github/workflows/       # at the git root: android-tests.yml and ios-tests.yml
 ```
 
 ## Design decisions
@@ -60,4 +60,13 @@ npm run report                # open the Allure report
 
 ## CI
 
-On every push to `main`, the workflow downloads the app builds and runs the suite on an Android emulator (Ubuntu) and an iOS simulator (macOS). Allure results are uploaded as artifacts on each run.
+Android and iOS have separate GitHub Actions workflows. Both run on every pull request and every push to `main`, and can be started by hand from the **Actions** tab.
+
+| Workflow            | Runs on                           | What it runs                                                           |
+| ------------------- | --------------------------------- | ---------------------------------------------------------------------- |
+| `android-tests.yml` | Ubuntu, Android emulator with KVM | One parallel job per suite: `test:android:login`, `:cart`, `:checkout` |
+| `ios-tests.yml`     | macOS, iPhone simulator           | All tests in one job: `test:ios`                                       |
+
+- **Emulator snapshot.** The Android workflow caches a booted emulator, so later runs skip most of the boot.
+- **Artifacts.** Every run uploads the Allure results and the Appium log, even when tests fail.
+- **New spec files.** Add them to a suite in `config/wdio.shared.conf.ts`, or the Android workflow won't run them. A new suite also needs an npm script and an entry in the workflow's `matrix`.

@@ -1,0 +1,85 @@
+name: iOS tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# The npm project is one folder below the git root. This applies to `run` steps only;
+# `uses` steps need the folder in their own inputs.
+defaults:
+  run:
+    working-directory: AppiumProject
+
+jobs:
+  ios:
+    # Intel Mac: the app's 2022 simulator build may not include Apple Silicon support
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Started first, so the simulator boots while the next steps install everything.
+      # It uses the iOS version of the default Xcode, the same one Appium would choose
+      - name: Start an iPhone simulator
+        run: |
+          IOS_VERSION=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          DEVICE=$(xcrun simctl list devices available --json | jq -r \
+            --arg runtime "com.apple.CoreSimulator.SimRuntime.iOS-${IOS_VERSION//./-}" \
+            '[.devices[$runtime][]? | select(.name | startswith("iPhone"))][0] // empty | "\(.udid) \(.name)"')
+          if [ -z "$DEVICE" ]; then
+            echo "No available iPhone simulator with iOS $IOS_VERSION"
+            exit 1
+          fi
+          echo "Using ${DEVICE#* } with iOS $IOS_VERSION"
+          echo "IOS_UDID=${DEVICE%% *}" >> "$GITHUB_ENV"
+          xcrun simctl boot "${DEVICE%% *}"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: AppiumProject/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the XCUITest driver
+        run: npx appium driver install xcuitest
+
+      # WebDriverAgent already compiled by Appium, so Xcode doesn't have to build it on this slow Mac
+      - name: Download the prebuilt WebDriverAgent
+        run: |
+          npx appium driver run xcuitest download-wda -- \
+            --outdir="$RUNNER_TEMP/wda" --platform=ios --kind=sim --fallback-queue-max-len=3
+          echo "IOS_WDA_PATH=$RUNNER_TEMP/wda/WebDriverAgentRunner-Runner.app" >> "$GITHUB_ENV"
+
+      - name: Download the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p apps/ios
+          gh release download v1.3.0 --repo saucelabs/my-demo-app-rn \
+            --pattern '*Simulator*.zip' --output apps/ios/my-demo-app.zip
+
+      - name: Wait until the simulator is ready
+        timeout-minutes: 10
+        run: xcrun simctl bootstatus "$IOS_UDID" -b
+
+      - name: Run iOS tests
+        run: npm run test:ios
+
+      - name: Upload the Allure results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-ios
+          path: AppiumProject/allure-results
+
+      - name: Upload the Appium log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appium-log-ios
+          path: AppiumProject/logs
