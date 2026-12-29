@@ -29,4 +29,11 @@ export const config: WebdriverIO.Config = {
       'appium:newCommandTimeout': 240,
     },
   ],
+  // Attach a screenshot to the report when a test fails. iOS runs only in CI, so without it
+  // there is no way to see what was on the screen
+  afterTest: async function (_test, _context, { passed }) {
+    if (!passed) {
+      await browser.takeScreenshot();
+    }
+  },
 };

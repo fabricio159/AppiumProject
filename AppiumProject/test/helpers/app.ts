@@ -16,12 +16,28 @@ export async function resetApp() {
 
 /** Hides the on-screen keyboard if it's covering a button */
 export async function hideKeyboard() {
+  if (driver.isIOS) {
+    await hideIosKeyboard();
+    return;
+  }
   try {
     if (await driver.isKeyboardShown()) {
       await driver.hideKeyboard();
     }
   } catch {
     // keyboard already hidden
+  }
+}
+
+/** On iPhone, driver.hideKeyboard() only presses a "done" key, and this app's keyboards don't have one */
+async function hideIosKeyboard() {
+  if (!(await driver.isKeyboardShown())) return;
+  try {
+    await driver.execute('mobile: hideKeyboard', { keys: ['return', 'Return'] });
+  } catch {
+    // The number keyboard has no return key. The app closes it when the form's empty left margin is tapped
+    const { height } = await driver.getWindowSize();
+    await driver.execute('mobile: tap', { x: 10, y: Math.round(height * 0.25) });
   }
 }
 
@@ -34,7 +50,19 @@ export async function scrollToId(id: string) {
         `.scrollIntoView(new UiSelector().description("${id}"))`,
     );
   }
+  // An open keyboard covers half of the form
+  await hideKeyboard();
   const element = $(`~${id}`);
-  await element.scrollIntoView();
+  const { width, height } = await driver.getWindowSize();
+  const x = Math.round(width / 2);
+  // scrollIntoView() swipes from the bottom edge of the screen, where iOS has the keyboard and
+  // the "go home" gesture. These swipes stay in the middle, inside the form
+  for (let swipes = 0; swipes < 10 && !(await element.isDisplayed()); swipes++) {
+    await driver.swipe({
+      from: { x, y: Math.round(height * 0.5) },
+      to: { x, y: Math.round(height * 0.2) },
+    });
+  }
+  await element.waitForDisplayed({ timeoutMsg: `Could not scroll to "${id}"` });
   return element;
 }
